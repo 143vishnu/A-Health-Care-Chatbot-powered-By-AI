@@ -102,6 +102,14 @@ function AppRoutes() {
           </ProtectedRoute>
         }
       />
+      <Route
+        path="/patient/suite"
+        element={
+          <ProtectedRoute requiredRole="ROLE_PATIENT">
+            <PatientDashboard initialSection="suite" />
+          </ProtectedRoute>
+        }
+      />
       
       {/* Doctor Routes */}
       <Route

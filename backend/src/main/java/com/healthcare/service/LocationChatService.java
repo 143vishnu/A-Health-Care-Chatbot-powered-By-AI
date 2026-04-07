@@ -6,24 +6,28 @@ import com.healthcare.dto.LocationChatResponse;
 import com.healthcare.dto.LocationChatResponse.DoctorDTO;
 import com.healthcare.dto.LocationChatResponse.HospitalDTO;
 import com.healthcare.model.Doctor;
+import com.healthcare.model.Role;
+import com.healthcare.model.User;
 import com.healthcare.repository.DoctorRepository;
+import com.healthcare.repository.RoleRepository;
+import com.healthcare.repository.UserRepository;
 import com.healthcare.util.HaversineUtil;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.*;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestTemplate;
 
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 
 /**
  * Service for location-aware medical chat: - Detects required specialization
  * from message keywords - Queries DB for nearby available doctors (Haversine, ≤
- * 10 km) - Fetches nearby hospitals from OpenStreetMap Overpass API (≤ 5 km) -
- * Gets AI suggestion from Ollama (or OpenAI fallback)
+ * 120 km) - Fetches nearby hospitals from OpenStreetMap Overpass API (1-30 km)
+ * - Gets AI suggestion from Ollama (or OpenAI fallback)
  */
 @Service
 @Slf4j
@@ -31,14 +35,18 @@ import java.util.stream.Collectors;
 public class LocationChatService {
 
     private final DoctorRepository doctorRepository;
+    private final UserRepository userRepository;
+    private final RoleRepository roleRepository;
     private final OpenAIService openAIService;
     private final RestTemplate restTemplate = new RestTemplate();
     private final ObjectMapper objectMapper = new ObjectMapper();
 
-    private static final double DOCTOR_RADIUS_KM = 10.0;
-    private static final double HOSPITAL_RADIUS_KM = 5.0;
-    private static final int MAX_DOCTORS = 5;
-    private static final int MAX_HOSPITALS = 5;
+    private static final double DOCTOR_RADIUS_KM = 120.0;
+    private static final double HOSPITAL_MIN_RADIUS_KM = 1.0;
+    private static final double HOSPITAL_MAX_RADIUS_KM = 30.0;
+    private static final int MAX_DOCTORS = 20;
+    private static final int MAX_HOSPITALS = 20;
+    private static final Map<String, List<HospitalDTO>> HOSPITAL_CACHE = new ConcurrentHashMap<>();
 
     // Keyword → specialization mapping
     private static final Map<String, String> KEYWORD_SPECIALIZATION = new LinkedHashMap<>();
@@ -169,18 +177,67 @@ public class LocationChatService {
     // Nearby doctors from DB
     // ──────────────────────────────────────────────────────────────
     private List<DoctorDTO> findNearbyDoctors(double lat, double lon, String specialization) {
-        // Try matched specialization first, fall back to all available
-        List<Doctor> candidates = doctorRepository.findBySpecializationAndAvailableTrue(specialization);
-        if (candidates.isEmpty()) {
-            candidates = doctorRepository.findByAvailableTrue();
-        }
-
-        return candidates.stream()
+        // Multi-level fallback so users still see doctors when specialization/radius is sparse.
+        List<Map.Entry<Doctor, Double>> prioritized = doctorRepository.findBySpecializationAndAvailableTrue(specialization).stream()
                 .map(d -> {
                     double dist = HaversineUtil.distanceKm(lat, lon, d.getLatitude(), d.getLongitude());
                     return new AbstractMap.SimpleEntry<>(d, dist);
                 })
                 .filter(e -> e.getValue() <= DOCTOR_RADIUS_KM)
+                .sorted(Comparator.comparingDouble(Map.Entry::getValue))
+                .collect(Collectors.toList());
+
+        if (prioritized.size() < MAX_DOCTORS) {
+            Set<Long> selectedDoctorIds = prioritized.stream()
+                    .map(e -> e.getKey().getId())
+                    .collect(Collectors.toSet());
+
+            List<Map.Entry<Doctor, Double>> nearestFallback = doctorRepository.findByAvailableTrue().stream()
+                    .filter(d -> !selectedDoctorIds.contains(d.getId()))
+                    .map(d -> {
+                        double dist = HaversineUtil.distanceKm(lat, lon, d.getLatitude(), d.getLongitude());
+                        return new AbstractMap.SimpleEntry<>(d, dist);
+                    })
+                    .filter(e -> e.getValue() <= DOCTOR_RADIUS_KM)
+                    .sorted(Comparator.comparingDouble(Map.Entry::getValue))
+                    .limit(MAX_DOCTORS - prioritized.size())
+                    .collect(Collectors.toList());
+
+            prioritized.addAll(nearestFallback);
+
+            if (prioritized.size() < MAX_DOCTORS) {
+                List<Map.Entry<Doctor, Double>> anyDistanceAvailable = doctorRepository.findByAvailableTrue().stream()
+                        .filter(d -> !selectedDoctorIds.contains(d.getId()))
+                        .map(d -> {
+                            double dist = HaversineUtil.distanceKm(lat, lon, d.getLatitude(), d.getLongitude());
+                            return new AbstractMap.SimpleEntry<>(d, dist);
+                        })
+                        .sorted(Comparator.comparingDouble(Map.Entry::getValue))
+                        .limit(MAX_DOCTORS - prioritized.size())
+                        .collect(Collectors.toList());
+
+                prioritized.addAll(anyDistanceAvailable);
+                selectedDoctorIds.addAll(anyDistanceAvailable.stream()
+                        .map(e -> e.getKey().getId())
+                        .collect(Collectors.toSet()));
+            }
+
+            if (prioritized.size() < MAX_DOCTORS) {
+                List<Map.Entry<Doctor, Double>> anyDoctorFallback = doctorRepository.findAll().stream()
+                        .filter(d -> !selectedDoctorIds.contains(d.getId()))
+                        .map(d -> {
+                            double dist = HaversineUtil.distanceKm(lat, lon, d.getLatitude(), d.getLongitude());
+                            return new AbstractMap.SimpleEntry<>(d, dist);
+                        })
+                        .sorted(Comparator.comparingDouble(Map.Entry::getValue))
+                        .limit(MAX_DOCTORS - prioritized.size())
+                        .collect(Collectors.toList());
+
+                prioritized.addAll(anyDoctorFallback);
+            }
+        }
+
+        List<DoctorDTO> geolocatedResults = prioritized.stream()
                 .sorted(Comparator.comparingDouble(Map.Entry::getValue))
                 .limit(MAX_DOCTORS)
                 .map(e -> DoctorDTO.builder()
@@ -190,14 +247,44 @@ public class LocationChatService {
                 .distance(HaversineUtil.format(e.getValue()))
                 .build())
                 .collect(Collectors.toList());
+
+        if (!geolocatedResults.isEmpty()) {
+            return geolocatedResults;
+        }
+
+        return findRoleDoctorFallback(specialization);
+    }
+
+    private List<DoctorDTO> findRoleDoctorFallback(String specialization) {
+        return roleRepository.findByName(Role.RoleName.ROLE_DOCTOR)
+                .map(userRepository::findByRolesContaining)
+                .orElse(Collections.emptyList())
+                .stream()
+                .limit(MAX_DOCTORS)
+                .map(this::toDoctorDisplayName)
+                .map(name -> DoctorDTO.builder()
+                .id(null)
+                .name(name)
+                .specialization(specialization)
+                .distance("Distance unavailable")
+                .build())
+                .collect(Collectors.toList());
+    }
+
+    private String toDoctorDisplayName(User user) {
+        if (user.getFullName() != null && !user.getFullName().isBlank()) {
+            return user.getFullName();
+        }
+        return user.getUsername();
     }
 
     // ──────────────────────────────────────────────────────────────
     // Nearby hospitals from OpenStreetMap Overpass API
     // ──────────────────────────────────────────────────────────────
     private List<HospitalDTO> fetchNearbyHospitals(double lat, double lon) {
+        String cacheKey = locationCacheKey(lat, lon);
         try {
-            int radiusMeters = (int) (HOSPITAL_RADIUS_KM * 1000);
+            int radiusMeters = (int) (HOSPITAL_MAX_RADIUS_KM * 1000);
             String query = String.format(
                     "[out:json][timeout:10];(node[\"amenity\"=\"hospital\"](around:%d,%f,%f);"
                     + "way[\"amenity\"=\"hospital\"](around:%d,%f,%f););out center;",
@@ -208,25 +295,41 @@ public class LocationChatService {
             headers.setContentType(MediaType.APPLICATION_FORM_URLENCODED);
             HttpEntity<String> request = new HttpEntity<>("data=" + query, headers);
 
-            ResponseEntity<String> response = restTemplate.postForEntity(
-                    "https://overpass-api.de/api/interpreter", request, String.class);
+            List<String> endpoints = List.of(
+                    "https://overpass-api.de/api/interpreter",
+                    "https://overpass.kumi.systems/api/interpreter"
+            );
 
-            if (response.getStatusCode().is2xxSuccessful() && response.getBody() != null) {
-                return parseHospitals(response.getBody(), lat, lon);
+            for (String endpoint : endpoints) {
+                try {
+                    ResponseEntity<String> response = restTemplate.postForEntity(endpoint, request, String.class);
+                    if (response.getStatusCode().is2xxSuccessful() && response.getBody() != null) {
+                        List<HospitalDTO> hospitals = parseHospitals(response.getBody(), lat, lon);
+                        if (!hospitals.isEmpty()) {
+                            HOSPITAL_CACHE.put(cacheKey, hospitals);
+                            return hospitals;
+                        }
+                    }
+                } catch (Exception endpointError) {
+                    log.warn("Overpass endpoint failed ({}): {}", endpoint, endpointError.getMessage());
+                }
             }
         } catch (Exception e) {
             log.warn("Overpass API call failed: {}", e.getMessage());
         }
-        return Collections.emptyList();
+
+        // Fallback for repeated requests from the same area when Overpass is rate-limited.
+        return HOSPITAL_CACHE.getOrDefault(cacheKey, Collections.emptyList());
     }
 
     private List<HospitalDTO> parseHospitals(String json, double userLat, double userLon) {
-        List<HospitalDTO> result = new ArrayList<>();
+        List<HospitalDistanceDTO> withDistance = new ArrayList<>();
+        Set<String> unique = new HashSet<>();
         try {
             JsonNode root = objectMapper.readTree(json);
             JsonNode elements = root.get("elements");
             if (elements == null || !elements.isArray()) {
-                return result;
+                return Collections.emptyList();
             }
 
             for (JsonNode el : elements) {
@@ -248,19 +351,63 @@ public class LocationChatService {
                     hLon = el.has("lon") ? el.get("lon").asDouble() : userLon;
                 }
 
-                result.add(HospitalDTO.builder()
-                        .name(name)
-                        .latitude(hLat)
-                        .longitude(hLon)
-                        .build());
-
-                if (result.size() >= MAX_HOSPITALS) {
-                    break;
+                double distanceKm = HaversineUtil.distanceKm(userLat, userLon, hLat, hLon);
+                if (distanceKm > HOSPITAL_MAX_RADIUS_KM) {
+                    continue;
                 }
+
+                String dedupeKey = (name.trim().toLowerCase(Locale.ROOT) + "|"
+                        + String.format(Locale.ROOT, "%.4f", hLat) + "|"
+                        + String.format(Locale.ROOT, "%.4f", hLon));
+                if (!unique.add(dedupeKey)) {
+                    continue;
+                }
+
+                withDistance.add(new HospitalDistanceDTO(
+                        HospitalDTO.builder()
+                                .name(name)
+                                .latitude(hLat)
+                                .longitude(hLon)
+                                .distance(HaversineUtil.format(distanceKm))
+                                .build(),
+                        distanceKm
+                ));
             }
         } catch (Exception e) {
             log.warn("Hospital JSON parse error: {}", e.getMessage());
         }
-        return result;
+
+        List<HospitalDTO> withinOneToThirty = withDistance.stream()
+                .filter(h -> h.distanceKm >= HOSPITAL_MIN_RADIUS_KM)
+                .sorted(Comparator.comparingDouble(h -> h.distanceKm))
+                .limit(MAX_HOSPITALS)
+                .map(h -> h.hospital)
+                .collect(Collectors.toList());
+
+        // If there are no hospitals beyond 1 km, still return nearest hospitals inside 30 km.
+        if (!withinOneToThirty.isEmpty()) {
+            return withinOneToThirty;
+        }
+
+        return withDistance.stream()
+                .sorted(Comparator.comparingDouble(h -> h.distanceKm))
+                .limit(MAX_HOSPITALS)
+                .map(h -> h.hospital)
+                .collect(Collectors.toList());
+    }
+
+    private String locationCacheKey(double lat, double lon) {
+        return String.format(Locale.ROOT, "%.2f:%.2f", lat, lon);
+    }
+
+    private static final class HospitalDistanceDTO {
+
+        private final HospitalDTO hospital;
+        private final double distanceKm;
+
+        private HospitalDistanceDTO(HospitalDTO hospital, double distanceKm) {
+            this.hospital = hospital;
+            this.distanceKm = distanceKm;
+        }
     }
 }

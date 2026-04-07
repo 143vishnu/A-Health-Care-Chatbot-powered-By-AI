@@ -26,19 +26,19 @@ const DoctorSidebar = ({ activeSection, onNavigate }) => {
   const SidebarContent = () => (
     <div className="flex flex-col h-full">
       {/* Header */}
-      <div className="flex items-center gap-3 px-5 py-5 border-b border-slate-700">
-        <div className="flex-shrink-0 w-9 h-9 rounded-lg bg-gradient-to-br from-blue-500 to-indigo-500 flex items-center justify-center shadow-lg">
+      <div className="flex items-center gap-3 px-5 py-5 border-b border-slate-200 bg-white">
+        <div className="flex-shrink-0 w-9 h-9 rounded-lg bg-gradient-to-br from-orange-500 to-rose-500 flex items-center justify-center shadow-lg">
           <FaStethoscope className="text-white text-lg" />
         </div>
         {!collapsed && (
           <div className="overflow-hidden">
-            <p className="text-white font-bold text-sm leading-tight">HealthAI</p>
+            <p className="text-slate-900 font-bold text-sm leading-tight">E-Health Tips</p>
             <p className="text-slate-400 text-xs">Doctor Portal</p>
           </div>
         )}
         <button
           onClick={() => setCollapsed(c => !c)}
-          className="ml-auto text-slate-400 hover:text-white transition-colors hidden lg:block"
+          className="ml-auto text-slate-400 hover:text-slate-700 transition-colors hidden lg:block"
         >
           {collapsed ? <FaBars /> : <FaTimes />}
         </button>
@@ -46,14 +46,14 @@ const DoctorSidebar = ({ activeSection, onNavigate }) => {
 
       {/* Doctor badge */}
       {!collapsed && (
-        <div className="mx-4 mt-4 mb-2 px-3 py-2 rounded-lg bg-slate-700/60 border border-slate-600">
+        <div className="mx-4 mt-4 mb-2 px-3 py-2 rounded-lg bg-orange-50 border border-orange-100">
           <div className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded-full bg-gradient-to-br from-blue-400 to-indigo-500 flex items-center justify-center text-white text-sm font-bold flex-shrink-0">
+            <div className="w-8 h-8 rounded-full bg-gradient-to-br from-orange-400 to-rose-500 flex items-center justify-center text-white text-sm font-bold flex-shrink-0">
               {(user?.fullName || user?.username || '?').charAt(0).toUpperCase()}
             </div>
             <div className="overflow-hidden">
-              <p className="text-white text-sm font-medium truncate">{user?.fullName || user?.username}</p>
-              <p className="text-blue-400 text-xs flex items-center gap-1">
+              <p className="text-slate-800 text-sm font-medium truncate">{user?.fullName || user?.username}</p>
+              <p className="text-orange-600 text-xs flex items-center gap-1">
                 <FaShieldAlt className="text-[10px]" /> Doctor
               </p>
             </div>
@@ -72,11 +72,11 @@ const DoctorSidebar = ({ activeSection, onNavigate }) => {
               title={collapsed ? label : ''}
               className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-all duration-150 group ${
                 isActive
-                  ? 'bg-blue-600 text-white shadow-lg shadow-blue-600/25'
-                  : 'text-slate-400 hover:text-white hover:bg-slate-700'
+                  ? 'bg-orange-500 text-white shadow-lg shadow-orange-500/25'
+                  : 'text-slate-500 hover:text-slate-900 hover:bg-slate-100'
               }`}
             >
-              <Icon className={`flex-shrink-0 text-base ${isActive ? 'text-white' : 'text-slate-400 group-hover:text-white'}`} />
+              <Icon className={`flex-shrink-0 text-base ${isActive ? 'text-white' : 'text-slate-400 group-hover:text-slate-700'}`} />
               {!collapsed && <span>{label}</span>}
             </button>
           );
@@ -84,11 +84,11 @@ const DoctorSidebar = ({ activeSection, onNavigate }) => {
       </nav>
 
       {/* Logout */}
-      <div className="p-3 border-t border-slate-700">
+      <div className="p-3 border-t border-slate-200">
         <button
           onClick={handleLogout}
           title={collapsed ? 'Logout' : ''}
-          className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-slate-400 hover:text-red-400 hover:bg-red-500/10 transition-all duration-150"
+          className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-slate-500 hover:text-red-500 hover:bg-red-50 transition-all duration-150"
         >
           <FaSignOutAlt className="flex-shrink-0 text-base" />
           {!collapsed && <span>Logout</span>}
@@ -102,7 +102,7 @@ const DoctorSidebar = ({ activeSection, onNavigate }) => {
       {/* Mobile toggle */}
       <button
         onClick={() => setMobileOpen(true)}
-        className="lg:hidden fixed top-4 left-4 z-50 p-2 rounded-lg bg-slate-800 text-white shadow-lg"
+        className="lg:hidden fixed top-4 left-4 z-50 p-2 rounded-lg bg-orange-500 text-white shadow-lg"
       >
         <FaBars />
       </button>
@@ -110,14 +110,14 @@ const DoctorSidebar = ({ activeSection, onNavigate }) => {
       {/* Mobile overlay */}
       {mobileOpen && (
         <div className="lg:hidden fixed inset-0 z-40 bg-black/50" onClick={() => setMobileOpen(false)}>
-          <div className="w-64 h-full bg-slate-800" onClick={e => e.stopPropagation()}>
+          <div className="w-64 h-full bg-white" onClick={e => e.stopPropagation()}>
             <SidebarContent />
           </div>
         </div>
       )}
 
       {/* Desktop sidebar */}
-      <aside className={`hidden lg:flex flex-col bg-slate-800 border-r border-slate-700 flex-shrink-0 transition-all duration-300 ${collapsed ? 'w-16' : 'w-60'}`}>
+      <aside className={`hidden lg:flex flex-col bg-white border-r border-slate-200 flex-shrink-0 transition-all duration-300 ${collapsed ? 'w-16' : 'w-60'}`}>
         <SidebarContent />
       </aside>
     </>

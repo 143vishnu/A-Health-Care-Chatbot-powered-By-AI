@@ -39,5 +39,6 @@ public class LocationChatResponse {
         private String name;
         private Double latitude;
         private Double longitude;
+        private String distance; // e.g. "3.2 km"
     }
 }

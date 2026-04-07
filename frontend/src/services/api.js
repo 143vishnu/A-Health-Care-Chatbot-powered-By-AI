@@ -75,6 +75,23 @@ export const patientAPI = {
   cancelAppointment: (id) => api.delete(`/patient/appointments/${id}`),
   getDoctors: () => api.get('/patient/doctors'),
   sendEmergencyAlert: () => api.post('/patient/emergency'),
+  getSuiteState: () => api.get('/patient/suite/state'),
+  saveSuiteState: (data) => api.put('/patient/suite/state', data),
+  estimateSuiteCost: (data) => api.post('/patient/suite/estimate', data),
+  getSuiteCharts: () => api.get('/patient/suite/charts'),
+  updateSuiteAdherence: (data) => api.post('/patient/suite/adherence', data),
+  getOptimizedSlots: () => api.get('/patient/suite/optimized-slots'),
+  getHospitalInsights: () => api.get('/patient/suite/hospital-insights'),
+  addFamilyMember: (data) => api.post('/patient/suite/family-members', data),
+  updateFamilyMember: (memberId, data) => api.put(`/patient/suite/family-members/${memberId}`, data),
+  removeFamilyMember: (memberId) => api.delete(`/patient/suite/family-members/${memberId}`),
+  addMedication: (data) => api.post('/patient/suite/medications', data),
+  updateMedication: (medicationId, data) => api.put(`/patient/suite/medications/${medicationId}`, data),
+  toggleMedication: (medicationId) => api.patch(`/patient/suite/medications/${medicationId}/toggle`),
+  removeMedication: (medicationId) => api.delete(`/patient/suite/medications/${medicationId}`),
+  logSuiteMood: (data) => api.post('/patient/suite/mood', data),
+  updateSuiteJournal: (data) => api.put('/patient/suite/journal', data),
+  getSuiteEvents: () => api.get('/patient/suite/events'),
 };
 
 // Doctor APIs

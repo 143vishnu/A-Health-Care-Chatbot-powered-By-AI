@@ -221,7 +221,7 @@ const LocationPanel = ({ userLocation, locationError }) => {
                 {entry.result.recommendedDoctors?.length > 0 && (
                   <div className="ml-10">
                     <p className="text-xs font-semibold text-gray-500 mb-2 flex items-center gap-1.5">
-                      <FaUserMd className="text-blue-400" /> Nearby Doctors
+                      <FaUserMd className="text-blue-400" /> Nearby Doctors (within 120 km)
                     </p>
                     <div className="grid grid-cols-1 gap-2">
                       {entry.result.recommendedDoctors.map((d, i) => (
@@ -246,7 +246,7 @@ const LocationPanel = ({ userLocation, locationError }) => {
                 {entry.result.nearbyHospitals?.length > 0 && (
                   <div className="ml-10">
                     <p className="text-xs font-semibold text-gray-500 mb-2 flex items-center gap-1.5">
-                      <FaHospital className="text-green-500" /> Nearby Hospitals
+                      <FaHospital className="text-green-500" /> Nearby Hospitals (1-30 km)
                     </p>
                     <div className="grid grid-cols-1 gap-2">
                       {entry.result.nearbyHospitals.map((h, i) => (
@@ -262,7 +262,7 @@ const LocationPanel = ({ userLocation, locationError }) => {
                           </div>
                           <div className="flex-1 min-w-0">
                             <p className="text-sm font-medium text-gray-800 truncate">{h.name || 'Hospital'}</p>
-                            <p className="text-xs text-gray-500">Tap to view on map</p>
+                            <p className="text-xs text-gray-500">{h.distance || 'Nearby'} • Tap to view on map</p>
                           </div>
                           <FaMapMarkerAlt className="text-green-500 flex-shrink-0" />
                         </a>
@@ -304,7 +304,7 @@ const LocationPanel = ({ userLocation, locationError }) => {
           </button>
         </div>
         <p className="text-xs text-gray-400 mt-1.5 text-center">
-          Results based on your GPS location - not a substitute for emergency services.
+          Results are fetched from nearby hospitals in the 1-30 km range from your GPS location - not a substitute for emergency services.
         </p>
       </div>
     </div>

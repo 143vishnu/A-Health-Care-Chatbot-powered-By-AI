@@ -4,7 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import {
   FaChartPie, FaComments, FaFileAlt, FaCalendarAlt,
   FaChartLine, FaExclamationCircle, FaUser, FaSignOutAlt,
-  FaBars, FaTimes, FaHeartbeat, FaShieldAlt,
+  FaBars, FaTimes, FaHeartbeat, FaShieldAlt, FaLayerGroup,
 } from 'react-icons/fa';
 
 const NAV_ITEMS = [
@@ -13,6 +13,7 @@ const NAV_ITEMS = [
   { id: 'reports',       label: 'Medical Reports',   icon: FaFileAlt },
   { id: 'appointments',  label: 'Appointments',      icon: FaCalendarAlt },
   { id: 'analytics',     label: 'Health Analytics',  icon: FaChartLine },
+  { id: 'suite',         label: 'Smart Suite',       icon: FaLayerGroup },
   { id: 'emergency',     label: 'Emergency',         icon: FaExclamationCircle, danger: true },
   { id: 'profile',       label: 'My Profile',        icon: FaUser },
 ];

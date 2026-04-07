@@ -19,9 +19,9 @@ import org.springframework.web.bind.annotation.*;
 @RequiredArgsConstructor
 @CrossOrigin(origins = "*", maxAge = 3600)
 public class AuthController {
-    
+
     private final AuthService authService;
-    
+
     /**
      * Register a new user
      */
@@ -30,16 +30,19 @@ public class AuthController {
         try {
             User user = authService.registerUser(registerRequest);
             return ResponseEntity.ok(new ApiResponse(
-                true, 
-                "User registered successfully",
-                user.getId()
+                    true,
+                    "User registered successfully",
+                    user.getId()
             ));
         } catch (RuntimeException e) {
             return ResponseEntity.badRequest()
-                .body(new ApiResponse(false, e.getMessage()));
+                    .body(new ApiResponse(false, e.getMessage()));
+        } catch (Exception e) {
+            return ResponseEntity.internalServerError()
+                    .body(new ApiResponse(false, "Registration failed. Please try again."));
         }
     }
-    
+
     /**
      * Authenticate user and return JWT token
      */
@@ -50,10 +53,10 @@ public class AuthController {
             return ResponseEntity.ok(jwtResponse);
         } catch (Exception e) {
             return ResponseEntity.badRequest()
-                .body(new ApiResponse(false, "Invalid username or password"));
+                    .body(new ApiResponse(false, "Invalid username or password"));
         }
     }
-    
+
     /**
      * Get current user info
      */
@@ -64,7 +67,7 @@ public class AuthController {
             return ResponseEntity.ok(new ApiResponse(true, "User retrieved", user));
         } catch (Exception e) {
             return ResponseEntity.badRequest()
-                .body(new ApiResponse(false, e.getMessage()));
+                    .body(new ApiResponse(false, e.getMessage()));
         }
     }
 }

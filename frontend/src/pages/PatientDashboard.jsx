@@ -11,6 +11,7 @@ import PatientAppointments  from '../components/patient/PatientAppointments';
 import HealthAnalytics      from '../components/patient/HealthAnalytics';
 import EmergencyPage        from '../components/patient/EmergencyPage';
 import PatientProfile       from '../components/patient/PatientProfile';
+import AdvancedHealthSuite  from '../components/patient/AdvancedHealthSuite';
 
 import { FaSync } from 'react-icons/fa';
 
@@ -20,6 +21,7 @@ const SECTION_LABELS = {
   reports:      'Medical Reports',
   appointments: 'Appointments',
   analytics:    'Health Analytics',
+  suite:        'Smart Health Suite',
   emergency:    'Emergency',
   profile:      'My Profile',
 };
@@ -88,6 +90,8 @@ const PatientDashboard = ({ initialSection = 'overview' }) => {
         return <PatientAppointments appointments={data.appointments} doctors={data.doctors} onRefresh={handleRefresh} />;
       case 'analytics':
         return <HealthAnalytics stats={data.stats} sessions={data.sessions} reports={data.reports} appointments={data.appointments} />;
+      case 'suite':
+        return <AdvancedHealthSuite />;
       case 'emergency':
         return <EmergencyPage stats={data.stats} sessions={data.sessions} />;
       case 'profile':

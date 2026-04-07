@@ -8,6 +8,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.*;
 import org.springframework.stereotype.Service;
+import org.springframework.web.client.HttpStatusCodeException;
 import org.springframework.web.client.RestTemplate;
 
 import java.util.ArrayList;
@@ -127,13 +128,14 @@ public class OpenAIService {
 
             // Call OpenAI API
             String apiResponse = callOpenAI(messages);
+            apiResponse = sanitizeMedicalResponse(userMessage, apiResponse);
 
             // Parse and structure response
             return parseStructuredResponse(apiResponse);
 
         } catch (Exception e) {
             log.error("Error generating AI response", e);
-            return createErrorResponse();
+            return createErrorResponse(e.getMessage());
         }
     }
 
@@ -200,11 +202,62 @@ public class OpenAIService {
                 + "RULES:\n"
                 + "- Provide helpful, empathetic health information in clear English (under 120 words).\n"
                 + "- Then translate the SAME advice into simple Telugu.\n"
+                + "- Stay strictly on medical/health topics only.\n"
+                + "- Do NOT explain API keys, websites, sign-in steps, translation tools, or developer setup.\n"
                 + "- Always remind users to consult a doctor for diagnosis.\n"
                 + (healthContext != null && !healthContext.isEmpty()
                 ? "- Patient context: " + healthContext + "\n" : "")
                 + "\nReturn ONLY this exact JSON (no extra text, no code fences):\n"
                 + "{\"english\":\"English advice here\",\"telugu\":\"Telugu translation here\"}";
+    }
+
+    private String sanitizeMedicalResponse(String userMessage, String aiResponse) {
+        if (aiResponse == null || aiResponse.isBlank()) {
+            return buildSymptomFallback(userMessage);
+        }
+
+        String user = userMessage == null ? "" : userMessage.toLowerCase();
+        String lower = aiResponse.toLowerCase();
+        boolean clearlyOffTopic = lower.contains("openai")
+                || lower.contains("api key")
+                || lower.contains("click on")
+                || lower.contains("sign in")
+                || lower.contains("google account")
+                || lower.contains("microsoft account")
+                || lower.contains("translate")
+                || lower.contains("website")
+                || lower.contains("[humming]")
+                || lower.contains("sri ")
+                || lower.contains("ooya")
+                || lower.contains("janei");
+
+        boolean symptomQuery = user.contains("pain") || user.contains("fever") || user.contains("cough")
+                || user.contains("cold") || user.contains("headache") || user.contains("vomit")
+                || user.contains("nausea") || user.contains("stomach") || user.contains("throat");
+
+        boolean hasMedicalSignals = lower.contains("doctor") || lower.contains("symptom")
+                || lower.contains("medicine") || lower.contains("tablet") || lower.contains("rest")
+                || lower.contains("hydration") || lower.contains("paracetamol")
+                || lower.contains("consult") || lower.contains("fever") || lower.contains("pain")
+                || lower.contains("infection") || lower.contains("hospital");
+
+        if (clearlyOffTopic || (symptomQuery && !hasMedicalSignals)) {
+            log.warn("Off-topic AI response filtered. user='{}' response='{}'", userMessage, aiResponse);
+            return buildSymptomFallback(userMessage);
+        }
+
+        return aiResponse;
+    }
+
+    private String buildSymptomFallback(String userMessage) {
+        String lower = userMessage == null ? "" : userMessage.toLowerCase();
+
+        if (lower.contains("fever") || lower.contains("body pain") || lower.contains("body pains")
+                || lower.contains("cough") || lower.contains("cold") || lower.contains("headache")) {
+            return "{\"english\":\"For fever/body pain: rest well, drink plenty of fluids, and you may use paracetamol if suitable for you. Seek urgent care if fever stays high for more than 2-3 days, breathing becomes difficult, severe chest pain appears, or weakness worsens. Please consult a doctor for proper diagnosis.\",\"telugu\":\"జ్వరం/శరీర నొప్పి ఉంటే: బాగా విశ్రాంతి తీసుకోండి, ఎక్కువ ద్రవాలు తాగండి, మీకు సరిపోతే పారాసిటమాల్ తీసుకోవచ్చు. జ్వరం 2-3 రోజులకంటే ఎక్కువగా ఉంటే, శ్వాస ఇబ్బంది, తీవ్రమైన ఛాతి నొప్పి లేదా బలహీనత పెరిగితే వెంటనే డాక్టర్‌ను సంప్రదించండి.\"}";
+        }
+
+        return "{\"english\":\"I can help with health questions. Please share your symptoms, duration, and any fever/pain/cough details so I can guide you safely. Please consult a doctor for diagnosis.\",\"telugu\":\"నేను ఆరోగ్య సంబంధిత ప్రశ్నలకు సహాయం చేయగలను. దయచేసి మీ లక్షణాలు, అవి ఎన్ని రోజులు ఉన్నాయో, జ్వరం/నొప్పి/దగ్గు వివరాలు చెప్పండి. సరైన నిర్ధారణ కోసం డాక్టర్‌ను సంప్రదించండి.\"}";
     }
 
     /**
@@ -215,23 +268,34 @@ public class OpenAIService {
     }
 
     private String callOpenAI(List<Map<String, String>> messages, int maxTokens) throws Exception {
+        if (ollamaEnabled) {
+            return callChatCompletions(
+                    ollamaBaseUrl + "/v1/chat/completions",
+                    ollamaModel,
+                    messages,
+                    maxTokens,
+                    null
+            );
+        }
+
+        return callChatCompletions(
+                OPENAI_API_URL,
+                openAiModel,
+                messages,
+                maxTokens,
+                apiKey
+        );
+    }
+
+    private String callChatCompletions(String apiUrl,
+            String modelName,
+            List<Map<String, String>> messages,
+            int maxTokens,
+            String bearerToken) throws Exception {
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.APPLICATION_JSON);
-
-        String apiUrl;
-        String modelName;
-
-        if (ollamaEnabled) {
-            // Ollama OpenAI-compatible endpoint — no auth needed
-            apiUrl = ollamaBaseUrl + "/v1/chat/completions";
-            modelName = ollamaModel;
-            log.debug("Using Ollama at {} with model {}", apiUrl, modelName);
-        } else {
-            // OpenAI
-            apiUrl = OPENAI_API_URL;
-            modelName = openAiModel;
-            headers.setBearerAuth(apiKey);
-            log.debug("Using OpenAI with model {}", modelName);
+        if (bearerToken != null && !bearerToken.isBlank()) {
+            headers.setBearerAuth(bearerToken);
         }
 
         Map<String, Object> requestBody = new HashMap<>();
@@ -241,13 +305,17 @@ public class OpenAIService {
         requestBody.put("max_tokens", maxTokens);
 
         HttpEntity<Map<String, Object>> request = new HttpEntity<>(requestBody, headers);
-
-        ResponseEntity<String> response = restTemplate.exchange(
-                apiUrl,
-                HttpMethod.POST,
-                request,
-                String.class
-        );
+        ResponseEntity<String> response;
+        try {
+            response = restTemplate.exchange(apiUrl, HttpMethod.POST, request, String.class);
+        } catch (HttpStatusCodeException e) {
+            String body = e.getResponseBodyAsString();
+            String message = "AI provider request failed with status " + e.getStatusCode().value();
+            if (body != null && !body.isBlank()) {
+                message += ": " + body;
+            }
+            throw new RuntimeException(message, e);
+        }
 
         JsonNode jsonResponse = objectMapper.readTree(response.getBody());
         return jsonResponse.get("choices").get(0).get("message").get("content").asText();
@@ -325,9 +393,15 @@ public class OpenAIService {
     /**
      * Create error response
      */
-    private ChatResponse createErrorResponse() {
+    private ChatResponse createErrorResponse(String errorMessage) {
         ChatResponse response = new ChatResponse();
-        response.setResponse("I apologize, but I'm unable to process your request at the moment. Please try again later.");
+        if (errorMessage != null && errorMessage.contains("status 429")) {
+            response.setResponse("OpenAI quota/rate limit reached. Please verify billing and usage limits for your API key, then try again.");
+        } else if (errorMessage != null && errorMessage.contains("status 404")) {
+            response.setResponse("The configured OpenAI model was not found for this API key. Please use a supported model like gpt-4o-mini.");
+        } else {
+            response.setResponse("I apologize, but I'm unable to process your request at the moment. Please try again later.");
+        }
         response.setIsEmergency(false);
         return response;
     }

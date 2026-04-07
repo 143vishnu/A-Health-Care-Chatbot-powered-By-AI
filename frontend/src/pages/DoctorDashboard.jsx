@@ -1,7 +1,7 @@
 import React, { useState, useCallback, useEffect } from 'react';
 import { useAuth } from '../context/useAuth';
 import { doctorAPI } from '../services/api';
-import { FaSync } from 'react-icons/fa';
+import { FaSync, FaBell, FaSearch } from 'react-icons/fa';
 
 import DoctorSidebar      from '../components/doctor/DoctorSidebar';
 import DoctorOverview     from '../components/doctor/DoctorOverview';
@@ -65,34 +65,65 @@ const DoctorDashboard = ({ initialSection = 'overview' }) => {
   };
 
   return (
-    <div className="h-screen flex overflow-hidden bg-gray-50">
-      <DoctorSidebar activeSection={activeSection} onNavigate={setActiveSection} />
+    <div className="h-screen p-4 md:p-6 overflow-hidden bg-[radial-gradient(circle_at_10%_10%,#ffb070_0%,#fb923c_35%,#fdba74_100%)]">
+      <div className="h-full w-full rounded-3xl bg-[#f5f6f8] p-3 md:p-4 shadow-[0_30px_80px_-30px_rgba(0,0,0,0.45)]">
+        <div className="h-full flex overflow-hidden rounded-2xl border border-white/80 bg-white">
+          <DoctorSidebar activeSection={activeSection} onNavigate={setActiveSection} />
 
-      <div className="flex-1 flex flex-col overflow-hidden">
-        <header className="bg-white border-b border-gray-100 px-6 py-4 flex items-center justify-between shadow-sm flex-shrink-0">
-          <div>
-            <h1 className="text-lg font-bold text-gray-800">{SECTION_LABELS[activeSection]}</h1>
-            <p className="text-xs text-gray-400">Welcome back, Dr. {user?.fullName || user?.username}</p>
+          <div className="flex-1 flex flex-col overflow-hidden">
+            <header className="bg-white border-b border-slate-100 px-4 md:px-6 py-4 flex items-center justify-between gap-3 shadow-sm flex-shrink-0">
+              <div>
+                <h1 className="text-lg md:text-xl font-extrabold text-slate-800">{SECTION_LABELS[activeSection]}</h1>
+                <p className="text-xs text-slate-400">Doctor workspace and live care operations</p>
+              </div>
+
+              <div className="flex items-center gap-3">
+                <div className="hidden md:flex items-center gap-2 bg-slate-100 px-3 py-2 rounded-xl min-w-64">
+                  <FaSearch className="text-slate-400 text-sm" />
+                  <input
+                    readOnly
+                    value="Search here..."
+                    className="bg-transparent text-sm text-slate-400 outline-none w-full"
+                  />
+                </div>
+
+                <button className="relative p-2 rounded-xl border border-slate-200 text-slate-500 hover:text-blue-600 hover:bg-blue-50 transition-colors">
+                  <FaBell />
+                  <span className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-rose-500 text-white text-[10px] leading-4">4</span>
+                </button>
+
+                <div className="hidden sm:flex items-center gap-2 border border-slate-200 rounded-xl px-2.5 py-1.5">
+                  <div className="w-8 h-8 rounded-full bg-gradient-to-br from-amber-400 to-orange-500 text-white flex items-center justify-center text-xs font-bold">
+                    {(user?.fullName || user?.username || 'D').charAt(0).toUpperCase()}
+                  </div>
+                  <div className="text-left">
+                    <p className="text-xs font-semibold text-slate-700 leading-tight">{user?.fullName || user?.username}</p>
+                    <p className="text-[11px] text-slate-400 leading-tight">Doctor</p>
+                  </div>
+                </div>
+
+                <button
+                  onClick={handleRefresh}
+                  disabled={loading}
+                  title="Refresh data"
+                  className="p-2 rounded-xl border border-slate-200 text-slate-500 hover:text-blue-600 hover:bg-blue-50 transition-colors disabled:opacity-50"
+                >
+                  <FaSync className={loading ? 'animate-spin' : ''} />
+                </button>
+              </div>
+            </header>
+
+            <main className="flex-1 overflow-y-auto p-4 md:p-6 bg-[#f7f8fb]">
+              {loading ? (
+                <div className="flex items-center justify-center h-48">
+                  <div className="w-10 h-10 border-4 border-blue-100 border-t-blue-500 rounded-full animate-spin" />
+                </div>
+              ) : (
+                renderSection()
+              )}
+            </main>
           </div>
-          <button
-            onClick={handleRefresh}
-            disabled={loading}
-            title="Refresh data"
-            className="p-2 rounded-xl border border-gray-200 text-gray-400 hover:text-blue-600 hover:bg-blue-50 transition-colors disabled:opacity-50"
-          >
-            <FaSync className={loading ? 'animate-spin' : ''} />
-          </button>
-        </header>
-
-        <main className="flex-1 overflow-y-auto p-6">
-          {loading ? (
-            <div className="flex items-center justify-center h-48">
-              <div className="w-10 h-10 border-4 border-blue-100 border-t-blue-500 rounded-full animate-spin" />
-            </div>
-          ) : (
-            renderSection()
-          )}
-        </main>
+        </div>
       </div>
     </div>
   );
